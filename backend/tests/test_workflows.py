@@ -128,3 +128,31 @@ def test_copy_and_remove_internship(client, actors):
     assert copied.status == "draft"
     assert send(client, employer, "delete_job", job=str(copied.id)).status_code == 200
     assert not Internship.objects.filter(pk=copied.id).exists()
+
+
+def test_profile_photo_is_returned_with_people(client, actors):
+    student, employer, _ = actors
+    assert send(client, student, "profile", links={"avatar": "/example-photo.jpg"}).status_code == 200
+    state = client.get(f"/api/v1/state?actor={employer.id}").json()
+    person = next(p for p in state["people"] if p["id"] == str(student.id))
+    assert person["photo"] == "/example-photo.jpg"
+    assert send(client, student, "profile", links={"avatar": ""}).status_code == 200
+    student.refresh_from_db()
+    assert student.links["avatar"] == ""
+
+
+def test_company_internship_and_application_in_isolated_database(client, db):
+    employer = Person.objects.create(name="Workflow Employer", role="employer")
+    student = Person.objects.create(name="Workflow Student", role="student")
+    company_response = send(client, employer, "company", name="Workflow Company", city="Almaty")
+    assert company_response.status_code == 200
+    company_id = company_response.json()["id"]
+    job_response = send(client, employer, "job", company=company_id, title="Data Intern",
+                        field="Data", city="Almaty", description="Analyze datasets", status="published")
+    assert job_response.status_code == 200
+    job_id = job_response.json()["id"]
+    state = client.get(f"/api/v1/state?actor={student.id}").json()
+    assert any(job["id"] == job_id for job in state["jobs"])
+    assert send(client, student, "apply", job=job_id, letter="Interested").status_code == 200
+    state = client.get(f"/api/v1/state?actor={student.id}").json()
+    assert any(application["job_id"] == job_id for application in state["applications"])

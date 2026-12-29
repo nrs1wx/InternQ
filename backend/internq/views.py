@@ -99,17 +99,17 @@ def state(request):
     posts = []
     for p in Post.objects.select_related("author").order_by("-created_at")[:100]:
         posts.append({"id": str(p.id), "author_id": str(p.author_id), "author": p.author.name,
-                      "headline": p.author.headline, "body": p.body, "created_at": p.created_at,
+                      "headline": p.author.headline, "author_photo": p.author.links.get("avatar", ""), "body": p.body, "created_at": p.created_at,
                       "likes": p.reactions.count(), "reaction": p.reactions.filter(person=actor).values_list("kind", flat=True).first(),
-                      "comments": [{"id": str(c.id), "author": c.author.name, "body": c.body}
+                      "comments": [{"id": str(c.id), "author": c.author.name, "author_photo": c.author.links.get("avatar", ""), "body": c.body}
                                    for c in p.comments.select_related("author").order_by("created_at")]})
     connections = [{"id": str(c.id), "sender_id": str(c.sender_id), "recipient_id": str(c.recipient_id), "status": c.status}
                    for c in Connection.objects.filter(Q(sender=actor) | Q(recipient=actor))]
     threads = []
     for t in Thread.objects.filter(Q(first=actor) | Q(second=actor)).select_related("first", "second"):
         other = t.second if t.first_id == actor.id else t.first
-        threads.append({"id": str(t.id), "other_id": str(other.id), "other": other.name,
-                        "messages": [{"id": str(m.id), "sender_id": str(m.sender_id), "body": m.body, "at": m.created_at}
+        threads.append({"id": str(t.id), "other_id": str(other.id), "other": other.name, "other_photo": other.links.get("avatar", ""),
+                        "messages": [{"id": str(m.id), "sender_id": str(m.sender_id), "body": m.body, "at": m.created_at, "read": m.read}
                                      for m in t.messages.order_by("created_at")]})
     notices = [{"id": str(n.id), "text": n.text, "category": n.category, "path": n.path, "read": n.read,
                 "at": n.created_at} for n in actor.notifications.order_by("-created_at")[:100]]
@@ -124,7 +124,7 @@ def state(request):
             "status": r.status} for r in PremiumRequest.objects.select_related("company")
             .filter(Q(company__owner=actor) | Q(company__isnull=False) if actor.role == "admin" else Q(company__owner=actor))],
         "community": community_data(actor), "people": [{"id": str(p.id), "name": p.name, "role": p.role, "headline": p.headline,
-                                       "city": p.city, "open_to_work": p.open_to_work} for p in people],
+                                       "city": p.city, "photo": p.links.get("avatar", ""), "open_to_work": p.open_to_work} for p in people],
         "companies": [{"id": str(c.id), "name": c.name, "owner_id": str(c.owner_id), "industry": c.industry,
                        "city": c.city, "description": c.description, "website": c.website, "verified": c.verified,
                        "size": c.size, "premium": c.premium} for c in companies],
@@ -437,7 +437,8 @@ def perform(actor, data):
         profile = matching_profile(actor)
         match = calculate(profile, job.requirements, aliases())
         mode = required(data, "mode", 40)
-        return assistant_response(mode, job_data(job), match, profile, actor, str(data.get("question", "")))
+        return assistant_response(mode, job_data(job), match, profile, actor, str(data.get("question", "")),
+                                  language="ru" if data.get("language") == "ru" else "en")
     elif action == "simulate_requirement":
         job = find(Internship, data.get("job"))
         index = int(data.get("index", -1))

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource/inter": "^6.0.1",
+    "@fontsource/onest": "^6.0.1",
     "@hookform/resolvers": "^3.10.0",
     "@tanstack/react-query": "^5.90.0",
     "lucide-react": "^0.468.0",

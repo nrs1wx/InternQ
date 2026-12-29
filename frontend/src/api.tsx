@@ -14,9 +14,14 @@ export function useApp() {
   if (!context) throw new Error("Application context is missing")
   return context
 }
+export class EmptyWorkspaceError extends Error {}
 export async function getState(actor: string): Promise<State> {
   const response = await fetch("/api/v1/state" + (actor ? "?actor=" + encodeURIComponent(actor) : ""))
-  if (!response.ok) throw new Error("Unable to load the workspace. Start the Django server and seed demo data.")
+  if (response.status === 503) {
+    const body = await response.json()
+    if (body.error === "Run seed_demo first") throw new EmptyWorkspaceError("No profiles yet")
+  }
+  if (!response.ok) throw new Error("Unable to load the workspace.")
   return response.json()
 }
 export async function sendAction(actor: string, action: string, payload: ActionData) {

@@ -4,11 +4,11 @@ import { House, UsersRound, BriefcaseBusiness, MessageSquare, Bell, Search, Chev
 import { useApp } from "./api"
 import { Avatar, Modal } from "./ui"
 import { FeedPage } from "./feed"
-import { LabPage } from "./lab"
+import { MessagesPage } from "./messaging"
 import { CommunityPage } from "./community"
 import { JobsPage, JobDetailPage, SavedPage, CompanyPage } from "./jobs"
 import { ProfilePage, SettingsPage, EmployerPage, AdminPage } from "./workspace"
-import { NetworkPage, MessagesPage, NotificationsPage, SearchPage } from "./social"
+import { NetworkPage, NotificationsPage, SearchPage } from "./social"
 import { ApplicationsPage, InvitationsPage, AnalyticsPage } from "./progress"
 
 const navItems = [
@@ -21,9 +21,9 @@ const navItems = [
 
 export function Brand() {
   return <span className="brand"><span className="brand-symbol" aria-hidden="true">
-    <svg viewBox="0 0 36 36" fill="none"><path d="M8 10.5 17 6l9 4.5-9 4.5-9-4.5Z" fill="white"/>
-      <path d="m8 15 9 4.5 9-4.5v5l-9 4.5-9-4.5v-5Z" fill="white" fillOpacity=".86"/>
-      <path d="m8 24 9 4.5 9-4.5v3l-9 4.5L8 27v-3Z" fill="white" fillOpacity=".65"/></svg>
+    <svg viewBox="0 0 36 36" fill="none"><path d="M8 10.5 17 6l9 4.5-9 4.5-9-4.5Z" fill="currentColor"/>
+      <path d="m8 15 9 4.5 9-4.5v5l-9 4.5-9-4.5v-5Z" fill="currentColor" fillOpacity=".86"/>
+      <path d="m8 24 9 4.5 9-4.5v3l-9 4.5L8 27v-3Z" fill="currentColor" fillOpacity=".65"/></svg>
   </span><span>Intern<span className="brand-q">Q</span></span></span>
 }
 
@@ -86,19 +86,21 @@ function Header() {
           <button className="switcher-row" key={p.id} data-testid={"demo-" + p.id} onClick={() => choose(p.id, p.role)}>
             <Avatar name={p.name} size="sm"/><span><strong>{p.name}</strong><small>{p.role} · {p.city}</small></span>
             {p.id === data.actor.id && <span className="current-label">Current</span>}</button>)}</div>
-        <small className="muted">{t("Sample data")}</small></div>
+        </div>
     </Modal>}
   </>
 }
 
 function Footer() {
   const { t } = useApp()
-  return <footer className="site-footer"><span>© InternQ</span><span className="footer-dot">·</span><span>{t("Sample data")}</span>
-    <Link to="/scoring">How matching works</Link><Link to="/lab">Match lab</Link><Link to="/settings"><Settings size={13}/> {t("Settings")}</Link></footer>
+  return <footer className="site-footer"><span>© InternQ</span>
+    <Link to="/scoring">How matching works</Link><Link to="/settings"><Settings size={13}/> {t("Settings")}</Link></footer>
 }
 
 export function AppShell() {
-  return <><Header/><main className="main-content"><Routes>
+  const location = useLocation()
+  const messaging = location.pathname.startsWith("/messaging")
+  return <><Header/><main className={messaging ? "main-content messaging-main" : "main-content"}><Routes>
     <Route path="/" element={<Navigate to="/feed" replace/>}/>
     <Route path="/feed" element={<FeedPage/>}/>
     <Route path="/jobs" element={<JobsPage/>}/><Route path="/jobs/:id" element={<JobDetailPage/>}/>
@@ -108,13 +110,13 @@ export function AppShell() {
     <Route path="/search" element={<SearchPage/>}/><Route path="/applications" element={<ApplicationsPage/>}/>
     <Route path="/invitations" element={<InvitationsPage/>}/><Route path="/analytics" element={<AnalyticsPage/>}/>
     <Route path="/employer/*" element={<EmployerPage/>}/><Route path="/admin/*" element={<AdminPage/>}/>
-    <Route path="/community" element={<CommunityPage/>}/><Route path="/lab" element={<LabPage/>}/><Route path="/settings" element={<SettingsPage/>}/><Route path="/scoring" element={<ScoringPage/>}/>
+    <Route path="/community" element={<CommunityPage/>}/><Route path="/settings" element={<SettingsPage/>}/><Route path="/scoring" element={<ScoringPage/>}/>
     <Route path="*" element={<div className="empty"><X size={25}/><h2>Page not found</h2><Link to="/feed" className="button primary">Return home</Link></div>}/>
-  </Routes></main><Footer/></>
+  </Routes></main>{!messaging && <Footer/>}</>
 }
 
 function ScoringPage() {
-  return <section className="card prose-card"><div className="eyebrow">InternQ guide</div><h1>How matching works</h1>
+  return <section className="card prose-card"><h1>How matching works</h1>
     <p>Each requirement has a weight. Required items are worth 3 points, preferred items 2, and optional items 1.</p>
     <p>The score is the share of points earned among requirements that can be evaluated. Missing profile information remains unknown. Unspecified requirements are excluded.</p>
     <p>Scores of 75–100% are high, 40–74% partial, and below 40% low. When there is insufficient information, no score is shown.</p>

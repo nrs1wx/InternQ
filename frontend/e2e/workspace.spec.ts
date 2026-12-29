@@ -4,7 +4,7 @@ test("home adapts to desktop and mobile", async ({ page }) => {
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/")
-    await expect(page.getByText("Find the internship that fits you.")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Create a post", exact: true }).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })
@@ -75,7 +75,8 @@ test("a message appears for both demo profiles", async ({ page, request }) => {
   const body = "Hello from the workspace " + Date.now()
   await page.goto("/messaging")
   await page.getByRole("button", { name: "New message" }).click()
-  await page.getByLabel("Recipient").selectOption(other.id)
+  await page.getByRole("button", { name: "Recipient" }).click()
+  await page.getByRole("option", { name: other.name, exact: true }).click()
   await page.getByLabel("Message", { exact: true }).fill(body)
   await page.getByRole("dialog").getByRole("button", { name: "Send", exact: true }).click()
   await expect(page.locator(".message-bubble").getByText(body)).toBeVisible()
@@ -143,4 +144,40 @@ test("analytics and match lab use stored data", async ({ page }) => {
   await page.getByLabel("Skills to add temporarily").fill("Tableau")
   await page.getByRole("button", { name: "Calculate" }).click()
   await expect(page.getByRole("heading", { name: "Simulation result" })).toBeVisible()
+})
+
+test("vacancy cards open a separate detail with match explanation", async ({ page }) => {
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/jobs")
+    const card = page.locator(".vacancy-card").first()
+    await expect(card).toBeVisible()
+    await card.locator(".vacancy-card-link").click()
+    await expect(page).toHaveURL(/\/jobs\/[\w-]+/)
+    await expect(page.getByRole("heading", { name: "Match score" })).toBeVisible()
+    await page.getByRole("button", { name: "Explain match" }).click()
+    await expect(page.locator(".ai-answer")).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+})
+
+test("match explanation renders plain summary and separate learning cards", async ({ page, request }) => {
+  await page.route("**/api/v1/actions", async route => {
+    const body = route.request().postDataJSON()
+    if (body.action !== "assistant" || body.mode !== "Explain match") return route.continue()
+    await route.fulfill({ json: {
+      ok: true, source: "Groq",
+      summary: "Your profile meets the core requirements. A visualization skill would strengthen it.",
+      tips: [{ skill: "Tableau", learn: "Study dashboard design.", project: "Build a sales dashboard." }],
+    } })
+  })
+  const state = await (await request.get("/api/v1/state")).json()
+  const job = state.jobs.find((j: { title: string }) => j.title === "Data Analyst Intern")
+  await page.goto("/jobs/" + job.id)
+  await expect(page.getByRole("heading", { name: "Data Analyst Intern" })).toBeVisible()
+  await page.getByRole("button", { name: "Explain match" }).click()
+  await expect(page.locator(".ai-answer")).toContainText("Your profile meets the core requirements.")
+  await expect(page.locator(".ai-tip")).toHaveCount(1)
+  await expect(page.locator(".ai-tip")).toContainText("Build a sales dashboard.")
+  await expect(page.locator(".match-row").first()).toContainText("of")
 })

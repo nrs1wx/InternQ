@@ -300,3 +300,12 @@ class GroupPost(Record):
 class PremiumRequest(Record):
     company = models.ForeignKey(Company, on_delete=models.CASCADE)
     status = models.CharField(max_length=20, default="Pending")
+
+
+class DemoRecord(models.Model):
+    """Provenance for records created by the demo seed command."""
+    model_label = models.CharField(max_length=100)
+    object_id = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["model_label", "object_id"], name="unique_demo_record")]

@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react"
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { Bell, BriefcaseBusiness, Check, ChevronRight, MessageCircle, Search, Send, UserPlus, UsersRound } from "lucide-react"
+import { useState } from "react"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import { Bell, BriefcaseBusiness, Check, ChevronRight, MessageCircle, Search, UserPlus, UsersRound } from "lucide-react"
 import { useApp } from "./api"
-import { Avatar, CompanyMark, Empty, FormModal, Modal, PageHeading, Score } from "./ui"
+import { Avatar, CompanyMark, Empty, FormModal, PageHeading, Score } from "./ui"
 import { PostCard } from "./feed"
 
 export function NetworkPage() {
@@ -11,73 +11,41 @@ export function NetworkPage() {
   const [query, setQuery] = useState("")
   const [messageTo, setMessageTo] = useState<string | null>(null)
   const people = data.people.filter(p => p.id !== data.actor.id && p.name.toLowerCase().includes(query.toLowerCase()))
-  const pending = data.connections.filter(c => c.status === "Pending")
-  return <><PageHeading eyebrow="Community" title={t("Your network")} subtitle="Find people and build your professional connections."/>
-    {pending.length > 0 && <section className="card content-card"><h2>Connection requests</h2>{pending.map(c => {
-      const incoming = c.recipient_id === data.actor.id
-      const person = data.people.find(p => p.id === (incoming ? c.sender_id : c.recipient_id))
-      return <div className="list-entry" key={c.id}><span>{person?.name}</span><div className="inline-actions">
-        {incoming ? ["Accepted", "Declined"].map(status => <button className="button secondary" key={status} onClick={() => void act("connection_reply", { id: c.id, status }).catch(() => {})}>{status}</button>) :
-        <button className="button secondary" onClick={() => void act("connection_reply", { id: c.id, status: "Cancelled" }).catch(() => {})}>Cancel request</button>}</div></div>
-    })}</section>}
-    <label className="search-box network-search"><Search size={17}/><input placeholder="Find a person" value={query} onChange={e => setQuery(e.target.value)}/></label>
-    <div className="people-grid">{people.map((p, i) => {
+  const incoming = data.connections.filter(c => c.status === "Pending" && c.recipient_id === data.actor.id)
+  const outgoing = data.connections.filter(c => c.status === "Pending" && c.sender_id === data.actor.id)
+  function requests(title: string, items: typeof incoming, isIncoming: boolean) {
+    return <section className="card content-card network-requests"><h2>{t(title)}</h2>
+      {!items.length && <p>{t(isIncoming ? "No incoming requests" : "No sent requests")}</p>}
+      {items.map(c => {
+        const person = data.people.find(p => p.id === (isIncoming ? c.sender_id : c.recipient_id))
+        return <div className="list-entry" key={c.id}><span>{person?.name || t("Profile")}</span><div className="inline-actions">
+          {isIncoming ? ["Accepted", "Declined"].map(status => <button className="button secondary" key={status}
+            onClick={() => void act("connection_reply", { id: c.id, status }).catch(() => {})}>{t(status === "Accepted" ? "Accept" : "Decline")}</button>) :
+            <button className="button secondary" onClick={() => void act("connection_reply", { id: c.id, status: "Cancelled" }).catch(() => {})}>{t("Cancel request")}</button>}
+        </div></div>
+      })}
+    </section>
+  }
+  return <><PageHeading title={t("Your network")}/>
+    <div className="network-request-grid">{requests("Incoming requests", incoming, true)}{requests("Sent requests", outgoing, false)}</div>
+    <label className="search-box network-search"><Search size={17}/><input placeholder={t("Find a person")} value={query} onChange={e => setQuery(e.target.value)}/></label>
+    <div className="network-person-list">{people.map(p => {
       const connection = data.connections.find(c => (c.sender_id === p.id || c.recipient_id === p.id) && c.status !== "Declined" && c.status !== "Cancelled")
-      return <article className="card network-card" key={p.id}><div className={`network-cover cover-${i % 6}`}/><Avatar name={p.name} size="lg" tone={i}/>
-        <Link to={`/in/${p.id}`}><h3>{p.name}</h3></Link><p>{p.headline}</p><small>{p.city}</small>
+      return <article className="card network-person" key={p.id}>
+        <Avatar name={p.name} photo={p.photo} size="lg"/>
+        <div className="network-person-info"><Link to={`/in/${p.id}`}><h3>{p.name}</h3></Link><p>{p.headline}</p><small>{p.city}</small></div>
         <div className="network-actions"><button className="button secondary" disabled={!!connection} onClick={() => void act("connect", { person: p.id }).catch(() => {})}>
-          {connection ? <><Check size={15}/> {connection.status}</> : <><UserPlus size={15}/> {t("Connect")}</>}</button>
-          <button className="icon-button bordered" aria-label={"Message " + p.name} onClick={() => setMessageTo(p.id)}><MessageCircle size={16}/></button>
-          <button className={`icon-button bordered ${data.following.includes(p.id) ? "is-selected" : ""}`} aria-label={"Follow " + p.name}
-            onClick={() => void act("follow", { person: p.id }).catch(() => {})}><UsersRound size={16}/></button></div></article>
+          {connection ? <><Check size={15}/> {t(connection.status === "Accepted" ? "Connected" : "Pending")}</> : <><UserPlus size={15}/> {t("Connect")}</>}</button>
+          <button className="button secondary" onClick={() => setMessageTo(p.id)}><MessageCircle size={16}/> {t("Message")}</button>
+          <button className={`button secondary ${data.following.includes(p.id) ? "is-selected" : ""}`}
+            onClick={() => void act("follow", { person: p.id }).catch(() => {})}><UsersRound size={16}/> {t("Follow")}</button></div>
+      </article>
     })}</div>
-    {!people.length && <Empty title={t("No results found")}/>}
+    {!people.length && <Empty title={t(query ? "No results found" : "No people yet")}/>}
     {messageTo && <FormModal title={t("Message")} fields={[{ name: "body", label: "Message", type: "textarea", required: true }]}
       onClose={() => setMessageTo(null)} submitLabel={t("Send")} onSubmit={async v => {
         const result = await act("message", { person: messageTo, body: v.body }); navigate("/messaging/" + result.id)
       }}/>}
-  </>
-}
-
-export function MessagesPage() {
-  const { id } = useParams()
-  const { data, act, t } = useApp()
-  const navigate = useNavigate()
-  const [body, setBody] = useState("")
-  const [search, setSearch] = useState("")
-  const [newMessage, setNewMessage] = useState(false)
-  const [recipient, setRecipient] = useState("")
-  const thread = data.threads.find(t => t.id === id) || (!id ? data.threads[0] : undefined)
-  async function send(e: FormEvent) {
-    e.preventDefault()
-    if (!body.trim() || !thread) return
-    try { await act("message", { person: thread.other_id, body }); setBody("") } catch { return }
-  }
-  return <><PageHeading title={t("Messages")} eyebrow="Community" action={<button className="button primary" onClick={() => setNewMessage(true)}><MessageCircle size={16}/> New message</button>}/>
-    <div className="card messaging-layout"><aside className="thread-list"><label className="search-box"><Search size={16}/><input placeholder="Search conversations" value={search} onChange={e => setSearch(e.target.value)}/></label>
-      {data.threads.filter(t => t.other.toLowerCase().includes(search.toLowerCase())).map(t => <Link key={t.id} className={`thread-item ${thread?.id === t.id ? "active" : ""}`} to={`/messaging/${t.id}`}>
-        <Avatar name={t.other} size="sm"/><span><strong>{t.other}</strong><small>{t.messages.at(-1)?.body || "Conversation"}</small></span></Link>)}</aside>
-      <section className="conversation">{thread ? <><div className="conversation-head"><Avatar name={thread.other} size="sm"/><Link to={`/in/${thread.other_id}`}><strong>{thread.other}</strong></Link></div>
-        <div className="message-list">{thread.messages.map(m => <div key={m.id} className={`message-bubble ${m.sender_id === data.actor.id ? "mine" : ""}`}><p>{m.body}</p>
-          <small>{new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></div>)}</div>
-        <form className="message-compose" onSubmit={send}><input placeholder={t("Write a message...")} value={body} onChange={e => setBody(e.target.value)}/>
-          <button className="button primary" disabled={!body.trim()} aria-label={t("Send")}><Send size={17}/></button></form></> : <Empty title="Select a conversation"/>}</section></div>
-    {newMessage && <Modal title="New message" onClose={() => { setNewMessage(false); setRecipient("") }}>
-      <form className="form-stack" onSubmit={async e => {
-        e.preventDefault()
-        const form = new FormData(e.currentTarget)
-        try {
-          const result = await act("message", { person: recipient, body: String(form.get("body") || "") })
-          setNewMessage(false); setRecipient(""); navigate("/messaging/" + result.id)
-        } catch { return }
-      }}>
-        <label className="field"><span>Recipient</span><select required value={recipient} onChange={e => setRecipient(e.target.value)}>
-          <option value="">Choose a person</option>{data.people.filter(p => p.id !== data.actor.id).map(p =>
-            <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label className="field"><span>Message</span><textarea name="body" required maxLength={4000}/></label>
-        <div className="modal-actions"><button className="button secondary" type="button" onClick={() => setNewMessage(false)}>Cancel</button>
-          <button className="button primary">{t("Send")}</button></div>
-      </form></Modal>}
   </>
 }
 

@@ -56,7 +56,7 @@ def calculate(profile, requirements, aliases=None):
         if importance == "Required":
             required += 1
             required_matched += int(status == "matched")
-        rows.append({**requirement, "status": status, "points": weight if status == "matched" else 0})
+        rows.append({**requirement, "status": status, "points": weight if status == "matched" else 0, "possible_points": weight})
     score = int((Decimal(earned * 100) / Decimal(possible)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) if possible else None
     return {"score": score, "earned": earned, "possible": possible, "incomplete": incomplete,
             "required": required, "required_matched": required_matched, "requirements": rows}

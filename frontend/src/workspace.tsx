@@ -2,10 +2,12 @@ import { lazy, Suspense, useState, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 const SkillsChart = lazy(() => import("./skills-chart"))
-import { ArrowRight, BriefcaseBusiness, Copy, Download, GraduationCap, Pencil, Plus, Trash2, UsersRound } from "lucide-react"
+import { ArrowRight, Copy, Download, Pencil, Plus, Trash2 } from "lucide-react"
 import { useApp } from "./api"
-import { Avatar, CompanyMark, Empty, FormModal, PageHeading, Tag, type Field } from "./ui"
-import type { Job, Profile } from "./types"
+import { Avatar, CompanyMark, Empty, FormModal, PageHeading, Tag, StatusBadge, StyledSelect, type Field } from "./ui"
+import { ApplicationDetail } from "./application-detail"
+import { AvatarEditor } from "./avatar-editor"
+import type { Application, Job, Match, Profile } from "./types"
 
 const text = (name: string, label: string, required = false): Field => ({ name, label, required })
 const area = (name: string, label: string, required = false): Field => ({ name, label, required, type: "textarea" })
@@ -22,6 +24,7 @@ export function ProfilePage() {
   const profile = own ? data.actor : query.data
   const [editor, setEditor] = useState<{ title: string; fields: Field[]; initial: Record<string, string>; save: (v: Record<string, string>) => Promise<void> } | null>(null)
   const [resumeEdit, setResumeEdit] = useState<string | null>(null)
+  const [photoEdit, setPhotoEdit] = useState(false)
   if (!profile) return <Empty title={query.isLoading ? "Loading profile…" : "Profile not found"}/>
   function basic() {
     if (!profile) return
@@ -60,10 +63,13 @@ export function ProfilePage() {
     { key: "projects", label: "Projects", fields: [text("title", "Project name", true), area("description", "Description"), text("link", "Link")] },
     { key: "certificates", label: "Certificates", fields: [text("title", "Certificate", true), text("issuer", "Issuer"), { name: "date", label: "Date", type: "date" }] }
   ]
-  return <><PageHeading eyebrow="Professional profile" title={t("Profile")} action={own ? <button className="button primary" onClick={basic}><Pencil size={16}/> {t("Edit profile")}</button> :
-      <button className="button secondary" onClick={() => void act("recommend_request", { person: profile.id }).catch(() => {})}>Request recommendation</button>}/>
-    <div className="profile-layout"><div>
-      <section className="card large-profile"><div className="large-profile-cover"/><div className="large-profile-body"><Avatar name={profile.name} size="xl"/>
+  const filled = [profile.headline, profile.city, profile.about, profile.education.length, profile.skills.length, Object.keys(profile.languages).length, Object.keys(profile.preferences).length].filter(Boolean).length
+  const percent = Math.round(filled / 7 * 100)
+  return <><div className="profile-layout"><div>
+      <section className="card large-profile"><div className="large-profile-cover" aria-hidden="true"/><div className="large-profile-body"><Avatar name={profile.name} photo={profile.links.avatar} size="xl"/>
+        {own && <button className="button secondary" onClick={() => setPhotoEdit(true)}>{t("Edit photo")}</button>}
+        {own ? <button className="button secondary profile-header-action" onClick={basic}><Pencil size={16}/> {t("Edit profile")}</button> :
+          <button className="button secondary profile-header-action" onClick={() => void act("recommend_request", { person: profile.id }).catch(() => {})}>Request recommendation</button>}
         <h1>{profile.name}</h1><p>{profile.headline}</p><small>{profile.city}, Kazakhstan</small></div></section>
       <section className="card content-card"><div className="section-title"><h2>{t("About")}</h2>{own && <button className="icon-button" onClick={basic} aria-label="Edit about"><Pencil size={16}/></button>}</div><p>{profile.about || "Add an introduction to your profile."}</p></section>
       <section className="card content-card"><div className="section-title"><h2>{t("Skills")}</h2>{own && <button className="icon-button" onClick={editSkills} aria-label="Edit skills"><Pencil size={16}/></button>}</div>
@@ -80,6 +86,8 @@ export function ProfilePage() {
       <section className="card content-card"><div className="section-title"><h2>Languages</h2>{own && <button className="icon-button" aria-label="Edit languages" onClick={editLanguages}><Pencil size={16}/></button>}</div>
         <div className="tags">{Object.entries(profile.languages).map(([k, v]) => <Tag key={k}>{k} · {v}</Tag>)}</div></section>
     </div><aside>
+      <section className="card content-card"><div className="section-title"><h2>{t("Profile completeness")}</h2><strong>{percent}%</strong></div>
+        <div className="progress-track"><i style={{ width: percent + "%" }}/></div></section>
       <section className="card content-card"><h2>{t("Resumes")}</h2>{profile.resumes.map(r => <div className="list-entry resume-entry" key={r.id}><div><strong>{r.title}</strong><p>{r.primary ? "Primary resume" : "Resume"}</p></div>
         {own && <div className="inline-actions"><a className="icon-button" aria-label="Download resume PDF" href={`/api/v1/resumes/${profile.id}/pdf?resume=${r.id}`}><Download size={15}/></a>
           <button className="icon-button" aria-label="Copy resume" onClick={() => void act("resume", { title: r.title + " copy", skills: r.skills, preferences: r.preferences }).catch(() => {})}><Copy size={15}/></button>
@@ -93,6 +101,7 @@ export function ProfilePage() {
           save: async v => { await act("profile", { preferences: v }) } })}><Pencil size={15}/> Edit preferences</button></section>}
     </aside></div>
     {editor && <FormModal title={editor.title} fields={editor.fields} initial={editor.initial} onSubmit={editor.save} onClose={() => setEditor(null)}/>}
+    {photoEdit && own && <AvatarEditor onClose={() => setPhotoEdit(false)}/>}
     {resumeEdit && own && <ResumeEditor id={resumeEdit} onClose={() => setResumeEdit(null)}/>}
   </>
 }
@@ -109,8 +118,8 @@ function ResumeEditor({ id, onClose }: { id: string; onClose: () => void }) {
 export function SettingsPage() {
   const { lang, setLang, theme, setTheme, t } = useApp()
   return <><PageHeading title={t("Settings")}/><div className="narrow">
-    <section className="card content-card"><h2>{t("Language")}</h2><label className="field"><span>Interface language</span><select value={lang} onChange={e => setLang(e.target.value)}><option value="en">English</option><option value="ru">Русский</option></select></label></section>
-    <section className="card content-card"><h2>{t("Theme")}</h2><label className="field"><span>Appearance</span><select value={theme} onChange={e => setTheme(e.target.value)}><option value="light">{t("Light")}</option><option value="dark">{t("Dark")}</option></select></label></section>
+    <section className="card content-card"><h2>{t("Language")}</h2><div className="field"><span>Interface language</span><StyledSelect label="Interface language" value={lang} onChange={setLang} options={[["en", "English"], ["ru", "Русский"]]}/></div></section>
+    <section className="card content-card"><h2>{t("Theme")}</h2><div className="field"><span>Appearance</span><StyledSelect label="Appearance" value={theme} onChange={setTheme} options={[["light", t("Light")], ["dark", t("Dark")]]}/></div></section>
   </div></>
 }
 
@@ -144,18 +153,20 @@ export function EmployerPage() {
       <button className="button secondary" onClick={() => void act("copy_job", { job: j.id }).catch(() => {})}>Copy</button>
       <button className="icon-button" aria-label="Delete internship" onClick={() => { if (window.confirm("Delete this internship and its applications?")) void act("delete_job", { job: j.id }).catch(() => {}) }}><Trash2 size={15}/></button>
       <button className="button secondary" onClick={() => void act("job_status", { job: j.id, status: j.status === "published" ? "closed" : "published" }).catch(() => {})}>{j.status === "published" ? "Close" : "Publish"}</button></div></div>)}</section>
-  else if (path === "/employer/candidates") content = <section className="card content-card"><h2>Student directory</h2>
+  else if (path === "/employer/candidates") content = <><section className="card content-card"><h2>Applications</h2>
+    <EmployerApplicationsTable applications={data.applications} jobs={jobs}/></section>
+    <section className="card content-card"><h2>Student directory</h2>
     {data.people.filter(p => p.role === "student" && p.open_to_work).slice(0, 20).map(p => <div className="list-entry" key={p.id}><div className="inline-actions"><Avatar name={p.name} size="sm"/><Link to={`/in/${p.id}`}><strong>{p.name}</strong><p>{p.headline}</p></Link></div>
-      {jobs[0] && <button className="button secondary" onClick={() => void act("invite", { person: p.id, job: jobs[0].id }).catch(() => {})}>Invite to {jobs[0].title}</button>}</div>)}</section>
+      {jobs[0] && <button className="button secondary" onClick={() => void act("invite", { person: p.id, job: jobs[0].id }).catch(() => {})}>Invite to {jobs[0].title}</button>}</div>)}</section></>
   else if (path === "/employer/analytics") content = <AnalyticsContent/>
-  else content = <><div className="stat-grid">{[["Active internships", jobs.filter(j => j.status === "published").length, BriefcaseBusiness],
-    ["Applications", data.applications.length, UsersRound], ["Unviewed", data.applications.filter(a => !a.viewed).length, GraduationCap]].map(([label, value, Icon]) => {
-      const StatIcon = Icon as typeof BriefcaseBusiness
-      return <div className="card stat-card" key={String(label)}><span className="section-icon"><StatIcon size={19}/></span><strong>{String(value)}</strong><small>{String(label)}</small></div>
-    })}</div><section className="card content-card"><div className="section-title"><h2>Recent applications</h2><Link className="text-link" to="/applications">View all <ArrowRight size={15}/></Link></div>
-      {data.applications.slice(0, 8).map(a => <Link className="list-entry" to="/applications" key={a.id}><div><strong>{a.person_name}</strong><p>{a.job_title}</p></div><span className="tag">{a.status}</span></Link>)}
-      {!data.applications.length && <Empty/>}</section></>
-  return <><PageHeading eyebrow="Employer workspace" title={t("Company dashboard")} subtitle={company?.name}/><WorkspaceTabs links={links}/>{content}
+  else content = <>
+    <div className="card employer-stats">{[["Active internships", jobs.filter(j => j.status === "published").length],
+      ["Applications", data.applications.length], ["Unviewed", data.applications.filter(a => !a.viewed).length]].map(([label, value]) =>
+        <div key={String(label)}><strong>{value}</strong><span>{label}</span></div>)}</div>
+    <section className="card content-card"><div className="section-title"><h2>Recent applications</h2><Link className="text-link" to="/applications">View all <ArrowRight size={15}/></Link></div>
+      <EmployerApplicationsTable applications={data.applications.slice(0, 8)} jobs={jobs}/>
+    </section></>
+  return <><PageHeading title={t("Company dashboard")} subtitle={company?.name}/><WorkspaceTabs links={links}/>{content}
     {companyEdit && <FormModal title="Company profile" fields={[text("name", "Company name", true), text("industry", "Industry"), text("city", "City"), text("size", "Size"), text("website", "Website"), area("description", "Description")]}
       initial={company ? { name: company.name, industry: company.industry, city: company.city, size: company.size, website: company.website, description: company.description } : {}} onClose={() => setCompanyEdit(false)} onSubmit={async v => { await act("company", { ...v, id: company?.id }) }}/>}
   </>
@@ -186,20 +197,22 @@ function JobEditor({ job, companyId, onDone }: { job?: Job; companyId?: string; 
     <form className="form-stack" onSubmit={e => { e.preventDefault(); void save("published") }}>
       <div className="form-grid">{[["title", "Title"], ["field", "Field"], ["city", "City"], ["stipend", "Stipend (KZT)"], ["deadline", "Deadline"], ["min_years", "Minimum years"]].map(([key, label]) =>
         <label className="field" key={key}><span>{label}</span><input required={["title", "field", "city"].includes(key)} type={key === "deadline" ? "date" : ["stipend", "min_years"].includes(key) ? "number" : "text"} min="0" value={values[key]} onChange={e => setValues({ ...values, [key]: e.target.value })}/></label>)}
-        <label className="field"><span>Employment</span><select value={values.employment} onChange={e => setValues({ ...values, employment: e.target.value })}>
-          {["Part-time", "Full-time", "Flexible"].map(x => <option key={x}>{x}</option>)}</select></label>
-        <label className="field"><span>Format</span><select value={values.format} onChange={e => setValues({ ...values, format: e.target.value })}>{["Hybrid", "Remote", "On-site"].map(x => <option key={x}>{x}</option>)}</select></label></div>
+        <div className="field"><span>Employment</span><StyledSelect label="Employment" value={values.employment} onChange={v => setValues({ ...values, employment: v })}
+          options={["Part-time", "Full-time", "Flexible"].map(x => [x, x])}/></div>
+        <div className="field"><span>Format</span><StyledSelect label="Format" value={values.format} onChange={v => setValues({ ...values, format: v })}
+          options={["Hybrid", "Remote", "On-site"].map(x => [x, x])}/></div></div>
       {(["description", "responsibilities", "experience_text"] as const).map(key => <label className="field" key={key}><span>{key.replace("_", " ")}</span>
         <textarea required={key === "description"} value={values[key]} onChange={e => setValues({ ...values, [key]: e.target.value })}/></label>)}
       <h3>Requirements</h3>
       {requirements.map((r, i) => <div className="requirement-editor" key={i}>
-        <select aria-label="Requirement type" value={r.type} onChange={e => setRequirements(requirements.map((x, n) => n === i ? { ...x, type: e.target.value } : x))}>
-          {["skill", "language", "major"].map(x => <option key={x}>{x}</option>)}</select>
+        <StyledSelect label="Requirement type" value={r.type} onChange={v => setRequirements(requirements.map((x, n) => n === i ? { ...x, type: v } : x))}
+          options={["skill", "language", "major"].map(x => [x, x])}/>
         <input placeholder="Value" value={r.value} onChange={e => setRequirements(requirements.map((x, n) => n === i ? { ...x, value: e.target.value } : x))}/>
-        <select aria-label="Importance" value={r.importance} onChange={e => setRequirements(requirements.map((x, n) => n === i ? { ...x, importance: e.target.value } : x))}>{["Required", "Preferred", "Optional", "Unspecified"].map(x => <option key={x}>{x}</option>)}</select>
+        <StyledSelect label="Importance" value={r.importance} onChange={v => setRequirements(requirements.map((x, n) => n === i ? { ...x, importance: v } : x))}
+          options={["Required", "Preferred", "Optional", "Unspecified"].map(x => [x, x])}/>
         <button type="button" className="icon-button" aria-label="Remove requirement" onClick={() => setRequirements(requirements.filter((_, n) => n !== i))}><Trash2 size={16}/></button>
-        {r.type === "language" && <select aria-label="Language level" value={r.level} onChange={e => setRequirements(requirements.map((x, n) => n === i ? { ...x, level: e.target.value } : x))}>
-          {["A1", "A2", "B1", "B2", "C1", "C2"].map(x => <option key={x}>{x}</option>)}</select>}</div>)}
+        {r.type === "language" && <StyledSelect label="Language level" value={r.level} onChange={v => setRequirements(requirements.map((x, n) => n === i ? { ...x, level: v } : x))}
+          options={["A1", "A2", "B1", "B2", "C1", "C2"].map(x => [x, x])}/>}</div>)}
       {!requirements.some(r => r.importance === "Required") && <small className="muted">No required items have been added.</small>}
       {requirements.filter(r => r.importance === "Required").length > 6 && <small className="form-error">More than six required items.</small>}
       {new Set(requirements.map(r => r.type + r.value.toLowerCase().trim())).size < requirements.length && <small className="form-error">Duplicate requirements found.</small>}
@@ -240,10 +253,10 @@ export function AnalyticsContent() {
     {counts.gaps.length > 0 && <section className="card content-card"><h2>Skills to consider</h2>{counts.gaps.map(g =>
       <div className="list-entry" key={g.skill}><span>{g.skill}</span><strong>+{g.additional_high_matches} high matches</strong></div>)}</section>}
     {data.actor.role === "employer" && chosen && <section className="card content-card"><h2>Requirement simulation</h2>
-      <div className="form-stack lab-form"><label className="field"><span>Internship</span><select value={chosen.id} onChange={e => { setJob(e.target.value); setIndex("0"); setSimulation(null) }}>
-        {jobs.map(j => <option value={j.id} key={j.id}>{j.title}</option>)}</select></label>
-        <label className="field"><span>Make this requirement optional</span><select value={index} onChange={e => setIndex(e.target.value)}>
-          {chosen.requirements.map((r, i) => <option key={i} value={i}>{String(r.value)}</option>)}</select></label>
+      <div className="form-stack lab-form"><div className="field"><span>Internship</span><StyledSelect label="Internship" value={chosen.id} onChange={v => { setJob(v); setIndex("0"); setSimulation(null) }}
+        options={jobs.map(j => [j.id, j.title])}/></div>
+        <div className="field"><span>Make this requirement optional</span><StyledSelect label="Requirement" value={index} onChange={setIndex}
+          options={chosen.requirements.map((r, i) => [String(i), String(r.value)])}/></div>
         <button className="button primary align-start" disabled={!chosen.requirements.length} onClick={() => void act("simulate_requirement", { job: chosen.id, index: Number(index) })
           .then(r => setSimulation(r as unknown as { count: number; before: number | null; after: number | null })).catch(() => {})}>Simulate</button>
         {simulation && <p>{simulation.count} applications · average match {simulation.before ?? "—"}% → {simulation.after ?? "—"}%</p>}</div>
@@ -268,4 +281,36 @@ export function AdminPage() {
         <button className="button secondary" key={String(approve)} onClick={() => void act("review_moderate", { id: r.id, approve }).catch(() => {})}>{approve ? "Approve" : "Decline"}</button>)}</div></div>)}</section>
     <section className="card content-card"><h2>Company verification</h2>{data.companies.map(c => <div className="list-entry" key={c.id}><div className="inline-actions"><CompanyMark name={c.name} size="sm"/><strong>{c.name}</strong></div>
       <button className="button secondary" onClick={() => void act("verify_company", { id: c.id }).catch(() => {})}>{c.verified ? "Remove verification" : "Verify"}</button></div>)}</section></>
+}
+
+function EmployerApplicationsTable({ applications, jobs }: { applications: Application[]; jobs: Job[] }) {
+  const { act } = useApp()
+  const [selected, setSelected] = useState("")
+  const matches = useQuery({ queryKey: ["employer-table-matches", applications.map(a => a.id)], enabled: applications.length > 0,
+    queryFn: async () => Promise.all(applications.map(async a => {
+      const response = await fetch(`/api/v1/matches/${a.job_id}?actor=${a.person_id}`)
+      if (!response.ok) return null
+      const result = await response.json() as { match: Match }
+      return result.match
+    })) })
+  const app = applications.find(a => a.id === selected)
+  if (!applications.length) return <Empty title="No applications yet"/>
+  return <>
+    <div className="application-table" role="table" aria-label="Applications">
+      <div className="application-table-head" role="row">{["Candidate", "Internship", "Match", "Required", "Date", "Status", "Actions"].map(h => <span role="columnheader" key={h}>{h}</span>)}</div>
+      {applications.map((a, i) => <div className="application-table-row" role="row" key={a.id}>
+        <span role="cell" data-label="Candidate"><Link to={`/in/${a.person_id}`}>{a.person_name}</Link></span>
+        <span role="cell" data-label="Internship">{jobs.find(j => j.id === a.job_id)?.title || a.job_title}</span>
+        <span role="cell" data-label="Match">{matches.data?.[i]?.score != null ? matches.data[i]!.score + "%" : a.current_score != null ? a.current_score + "%" : "—"}</span>
+        <span role="cell" data-label="Required">{matches.data?.[i] ? `${matches.data[i]!.required_matched} / ${matches.data[i]!.required}` : "—"}</span>
+        <span role="cell" data-label="Date">{new Date(a.created_at).toLocaleDateString()}</span>
+        <span role="cell" data-label="Status"><StatusBadge status={a.status}/></span>
+        <span role="cell" data-label="Actions"><button className="button secondary" onClick={() => {
+          setSelected(a.id)
+          if (!a.viewed) void act("view_application", { application: a.id }).catch(() => {})
+        }}>View</button></span>
+      </div>)}
+    </div>
+    {app && <ApplicationDetail app={app} onClose={() => setSelected("")}/>}
+  </>
 }

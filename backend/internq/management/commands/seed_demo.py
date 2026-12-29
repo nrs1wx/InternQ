@@ -1,9 +1,11 @@
+import os
 from datetime import date, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from internq.demo_records import record_demo_creations
 from internq.models import (
     Application,
     CommunityEvent,
@@ -69,6 +71,13 @@ ROLES = [
 class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
+        if os.environ.get("SEED_DEMO") != "1":
+            self.stdout.write("Demo seeding is disabled. Set SEED_DEMO=1 to enable it.")
+            return
+        with record_demo_creations():
+            self.seed()
+
+    def seed(self):
         if Person.objects.exists():
             self.stdout.write("Demo data already exists.")
             return
