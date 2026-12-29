@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: internq-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python manage.py migrate && python manage.py seed_showcase && python -m gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    healthCheckPath: /api/v1/public/catalog
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_HOSTS
+        value: internq-api.onrender.com
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://*.vercel.app
+      - key: FIREBASE_PROJECT_ID
+        value: internq-7b393
+      - key: AI_PROVIDER
+        value: rules
